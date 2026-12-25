@@ -1,0 +1,75 @@
+# Builds Culprit, runs all the tests, and installs and removes it like a new user would.
+name: Test
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "pictures/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:  # only the newest version matters
+  group: test
+  cancel-in-progress: true
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: build.cmd test
+        shell: cmd
+      - name: The real program, a real hog and real keys
+        run: |
+          pip install --quiet pillow
+          python tests/whole.py visible
+      - run: mv out/shots/screen-verdict.png "out/shots/verdict-${{ matrix.os }}.png"
+        if: always()
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          path: out/shots/verdict-${{ matrix.os }}.png
+          archive: false  # so the browser can show it
+          if-no-files-found: ignore
+  setup:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - run: .\build.cmd; if ($LASTEXITCODE) { exit 1 }; python tools/make_setup.py
+      - name: Install quietly, like winget does
+        run: |
+          $p = Start-Process "$PWD\out\Culprit-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log" -Wait -PassThru
+          "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content install.log; exit 1 }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Culprit" | Format-Table Name, Length
+          Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" | Where-Object DisplayName -eq Culprit | Format-List DisplayName, DisplayVersion, Publisher, QuietUninstallString
+          if (Get-Process Culprit -ErrorAction SilentlyContinue) { "It started by itself, it shouldn't"; exit 1 }
+          Start-Process "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Culprit.lnk"; Start-Sleep 5
+          if (-not (Get-Process Culprit)) { "It isn't running"; exit 1 }
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"; if (-not (Test-Path $key)) { New-Item $key | Out-Null }
+          Set-ItemProperty $key Culprit "`"$env:LOCALAPPDATA\Programs\Culprit\Culprit.exe`" --tray"
+      - name: Put the same version over it while it's running
+        run: |
+          $before = (Get-Process Culprit).Id
+          $p = Start-Process "$PWD\out\Culprit-Setup.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=again.log" -PassThru
+          $null = $p.Handle  # -Wait would also wait for the Culprit that it starts again
+          if (-not $p.WaitForExit(60000)) { "It waits for something"; Get-Content again.log; exit 1 }
+          "exit $($p.ExitCode)"; if ($p.ExitCode) { Get-Content again.log; Get-Process Culprit -ErrorAction SilentlyContinue | Format-List Id, StartTime, Threads; exit 1 }; Select-String again.log -Pattern "--quit"
+          Start-Sleep 4; $after = (Get-Process Culprit -ErrorAction SilentlyContinue).Id
+          "before $before, after $after"; if (-not $after -or $after -eq $before) { "It should be running again, and new"; exit 1 }
+      - name: Remove it while it's running
+        run: |
+          $it = "$env:LOCALAPPDATA\Programs\Culprit"
+          $p = Start-Process "$it\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru
+          if (-not $p.WaitForExit(60000)) { "It waits for something"; exit 1 }
+          Start-Sleep 5
+          $run = (Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run").Culprit
+          $left = @($it, "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Culprit.lnk") | Where-Object { Test-Path $_ }
+          "left: $left, starts with Windows: $run, list still there: $(Test-Path "$env:APPDATA\Culprit")"
+          if ($left -or $run -or (Get-Process Culprit -ErrorAction SilentlyContinue) -or -not (Test-Path "$env:APPDATA\Culprit")) { exit 1 }
