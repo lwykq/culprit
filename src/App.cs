@@ -60,7 +60,7 @@ namespace Culprit
             sampler.Start();
 
             ears = new HwndSource(new HwndSourceParameters("Culprit keys") { ParentWindow = new IntPtr(-3), WindowStyle = 0 });
-            ears.AddHook((IntPtr w, int message, IntPtr a, IntPtr b, ref bool handled) => { if (message == 0x0312) Ask(); return IntPtr.Zero; });
+            ears.AddHook((IntPtr w, int message, IntPtr a, IntPtr b, ref bool handled) => { if (message == 0x0312) Press(); return IntPtr.Zero; });
             SystemEvents.UserPreferenceChanged += (s, e) =>
             {
                 if (Night() == Look.Dark) return;
@@ -98,6 +98,12 @@ namespace Culprit
         }
 
         // -- who was it --
+
+        /// <summary>The shortcut. While a verdict is on the screen, it takes it away again, because in a game there's no mouse to click OK.</summary>
+        void Press()
+        {
+            if (card != null) card.Close(); else Ask();
+        }
 
         public void Ask()
         {

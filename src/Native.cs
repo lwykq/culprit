@@ -10,6 +10,7 @@ namespace Culprit
         public delegate bool WindowProc(IntPtr window, IntPtr extra);
 
         [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] public struct Pointer { public int Size, Flags; public IntPtr Shape; public int X, Y; }
         [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -37,6 +38,7 @@ namespace Culprit
         public static extern bool EnumServicesStatusExW(IntPtr manager, int level, uint type, uint state, IntPtr buffer, uint size, out uint needed, out uint count, ref uint resume, string group);
 
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref Pointer pointer);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
         [DllImport("user32.dll")] public static extern bool IsHungAppWindow(IntPtr window);
         [DllImport("user32.dll")] public static extern IntPtr HungWindowFromGhostWindow(IntPtr ghost);

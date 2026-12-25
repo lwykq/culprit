@@ -175,9 +175,24 @@ namespace Culprit
             };
             Closed += (s, e) => { CompositionTarget.Rendering -= frame; leave.Stop(); };
             leave.Tick += (s, e) => Close();
-            MouseEnter += (s, e) => leave.Stop();
-            MouseLeave += (s, e) => leave.Start();
+            var last = PointerNow();
+            MouseMove += (s, e) =>
+            {
+                // It stays while you're reading it with the mouse. In a game the pointer is hidden in the middle of the screen, that doesn't count.
+                var now = PointerNow();
+                if (now.Flags != 1 || Math.Abs(now.X - last.X) + Math.Abs(now.Y - last.Y) < 4) return;
+                last = now;
+                leave.Stop();
+                leave.Start();
+            };
             leave.Start();
+        }
+
+        static Native.Pointer PointerNow()
+        {
+            var pointer = new Native.Pointer { Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(Native.Pointer)) };
+            Native.GetCursorInfo(ref pointer);
+            return pointer;
         }
 
         /// <summary>In the middle of the screen you were looking at, a bit above the centre.</summary>
