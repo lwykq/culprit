@@ -18,7 +18,7 @@ Lag is usually over before the Task Manager is even open. Culprit remembers the 
 
 1. Your PC lags.
 2. You press **Ctrl+Shift+F9**.
-3. It says who it was, how much it took, and what you can do about it.
+3. It says who it was, how much it took, and what you can do about it. Press the keys again and it's gone.
 
 It's free, there's no account, and it's one small program. If you like it, give it a star at the top of this page. That helps other people find it.
 
