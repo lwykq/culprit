@@ -84,16 +84,22 @@ try:
 
     # how much it needs while nothing happens
     time.sleep(3)
-    times = [wintypes.FILETIME() for _ in range(4)]
+    # Counted in cycles. The normal times only see who is running 64 times a second, and miss something this short.
     handle = wintypes.HANDLE(kernel32.OpenProcess(0x1000, False, app.pid))
+    mine = wintypes.HANDLE(kernel32.OpenProcess(0x1000, False, os.getpid()))
 
-    def used():
-        kernel32.GetProcessTimes(handle, *map(ctypes.byref, times))
-        return sum((t.dwHighDateTime << 32) + t.dwLowDateTime for t in times[2:]) / 1e7
+    def cycles(process):
+        count = ctypes.c_ulonglong()
+        kernel32.QueryProcessCycleTime(process, ctypes.byref(count))
+        return count.value
 
-    before = used()
+    before, start = cycles(mine), time.perf_counter()
+    while time.perf_counter() - start < 0.5:
+        pass
+    second = (cycles(mine) - before) * 2  # what one busy core does in a second
+    before = cycles(handle)
     time.sleep(12)
-    load = (used() - before) / 12 * 100
+    load = (cycles(handle) - before) / second / 12 * 100
     check(load < 5, f"quiet in the background: {load:.2f}% of one processor core")
 
     if VISIBLE:
@@ -108,9 +114,14 @@ try:
         check([c["name"] for c in cases()] == ["Hungry Hog"], f"it was the hog: {[(c['name'], c['what']) for c in cases()]}")
         check(user32.GetForegroundWindow() == front, "the verdict doesn't take the keyboard away")
         hog.wait(30)
-        old = windows("Culprit verdict")
-        keys(0x11, 0x10, 0x78)  # Ctrl+Shift+F9
-        check(until(lambda: windows("Culprit verdict") and windows("Culprit verdict") != old), "the real shortcut works")
+        # In a game the pointer is in the middle of the screen, right where the verdict is.
+        user32.SetCursorPos(user32.GetSystemMetrics(0) // 2, user32.GetSystemMetrics(1) // 2)
+        if windows("Culprit verdict"):
+            keys(0x11, 0x10, 0x78)  # Ctrl+Shift+F9
+            check(until(lambda: not windows("Culprit verdict"), 3), "the shortcut takes the verdict away again")
+        time.sleep(1)
+        keys(0x11, 0x10, 0x78)
+        check(until(lambda: windows("Culprit verdict")), "the real shortcut works")
         time.sleep(1)
         check(len(cases()) == 1, "asking twice about the same lag counts once")
         check(until(lambda: not windows("Culprit verdict"), 25), "the verdict goes away by itself")
